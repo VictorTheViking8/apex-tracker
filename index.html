@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>APEX // Fitness Command Center</title>
+<meta name="theme-color" content="#060a12">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<style>
+  :root {
+    --bg: #060a12;
+    --panel: rgba(13, 22, 38, 0.82);
+    --panel-border: rgba(0, 229, 255, 0.18);
+    --cyan: #00e5ff;
+    --cyan-dim: rgba(0, 229, 255, 0.45);
+    --green: #2bff88;
+    --amber: #ffc24b;
+    --red: #ff5470;
+    --magenta: #c86bff;
+    --text: #d6e6f2;
+    --text-dim: #6f8aa5;
+    --mono: 'Consolas', 'SF Mono', 'Cascadia Code', monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  /* animated grid + scanline backdrop */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background:
+      linear-gradient(rgba(0,229,255,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,255,0.04) 1px, transparent 1px);
+    background-size: 42px 42px;
+    mask-image: radial-gradient(ellipse at 50% 0%, black 30%, transparent 80%);
+    -webkit-mask-image: radial-gradient(ellipse at 50% 0%, black 30%, transparent 80%);
+  }
+  body::after {
+    content: '';
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg, transparent 0 2px, rgba(0,0,0,0.12) 2px 4px);
+    opacity: .5;
+  }
+  .wrap { position: relative; z-index: 1; max-width: 1180px; margin: 0 auto; padding: 18px 18px 80px; }
+
+  /* header */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 4px 18px; flex-wrap: wrap; gap: 10px;
+  }
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo-mark {
+    width: 40px; height: 40px; border: 1px solid var(--cyan); border-radius: 8px;
+    display: grid; place-items: center; color: var(--cyan); font-weight: bold; font-size: 20px;
+    box-shadow: 0 0 18px rgba(0,229,255,.35), inset 0 0 12px rgba(0,229,255,.15);
+    animation: pulse 3s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 12px rgba(0,229,255,.25), inset 0 0 8px rgba(0,229,255,.1);} 50% { box-shadow: 0 0 26px rgba(0,229,255,.55), inset 0 0 16px rgba(0,229,255,.25);} }
+  .logo h1 { font-size: 20px; letter-spacing: 6px; color: #fff; font-weight: 700; }
+  .logo h1 span { color: var(--cyan); }
+  .logo .sub { font-size: 10px; letter-spacing: 3px; color: var(--text-dim); margin-top: 2px; }
+  .sysclock { text-align: right; font-size: 11px; color: var(--text-dim); letter-spacing: 2px; line-height: 1.7; }
+  .sysclock .t { color: var(--cyan); font-size: 16px; }
+
+  /* panels */
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    padding: 18px;
+    position: relative;
+    backdrop-filter: blur(6px);
+  }
+  .panel::before {
+    content: ''; position: absolute; top: -1px; left: 14px; right: 14px; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--cyan-dim), transparent);
+  }
+  .panel h2 {
+    font-size: 11px; letter-spacing: 3px; color: var(--cyan); text-transform: uppercase;
+    margin-bottom: 14px; display: flex; align-items: center; gap: 8px;
+  }
+  .panel h2::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, var(--cyan-dim), transparent); }
+
+  .grid { display: grid; gap: 14px; }
+  .grid-stats { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); margin-bottom: 14px; }
+  .grid-main { grid-template-columns: 340px 1fr; margin-bottom: 14px; }
+  .grid-2 { grid-template-columns: 1fr 1fr; margin-bottom: 14px; }
+  @media (max-width: 900px) { .grid-main, .grid-2 { grid-template-columns: 1fr; } }
+
+  /* stat cards */
+  .stat { text-align: center; padding: 14px 10px; }
+  .stat .label { font-size: 9px; letter-spacing: 2px; color: var(--text-dim); text-transform: uppercase; }
+  .stat .value { font-size: 26px; color: #fff; margin: 6px 0 2px; text-shadow: 0 0 14px rgba(0,229,255,.45); }
+  .stat .value small { font-size: 12px; color: var(--text-dim); }
+  .stat .delta { font-size: 11px; letter-spacing: 1px; }
+  .good { color: var(--green); } .bad { color: var(--red); } .warn { color: var(--amber); } .dim { color: var(--text-dim); }
+
+  /* progress ring */
+  .ring-box { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .ring-wrap { position: relative; width: 230px; height: 230px; }
+  .ring-wrap svg { transform: rotate(-90deg); }
+  .ring-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .ring-center .pct { font-size: 40px; color: #fff; text-shadow: 0 0 20px rgba(0,229,255,.6); }
+  .ring-center .lbl { font-size: 9px; letter-spacing: 3px; color: var(--text-dim); }
+  .ring-meta { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 11px; }
+  .ring-meta div { background: rgba(0,229,255,.05); border: 1px solid rgba(0,229,255,.1); border-radius: 6px; padding: 8px; text-align: center; }
+  .ring-meta .k { color: var(--text-dim); font-size: 9px; letter-spacing: 1px; display: block; margin-bottom: 3px; }
+
+  /* forms */
+  label { display: block; font-size: 9px; letter-spacing: 2px; color: var(--text-dim); text-transform: uppercase; margin: 10px 0 4px; }
+  input, select {
+    width: 100%; background: rgba(2,8,18,.8); border: 1px solid rgba(0,229,255,.25);
+    color: var(--text); font-family: var(--mono); font-size: 14px;
+    padding: 9px 10px; border-radius: 6px; outline: none; transition: border .2s, box-shadow .2s;
+  }
+  input:focus, select:focus { border-color: var(--cyan); box-shadow: 0 0 10px rgba(0,229,255,.3); }
+  input::placeholder { color: #3d5570; }
+  .btn {
+    cursor: pointer; border: 1px solid var(--cyan); background: rgba(0,229,255,.08);
+    color: var(--cyan); font-family: var(--mono); font-size: 12px; letter-spacing: 3px;
+    padding: 11px 18px; border-radius: 6px; text-transform: uppercase; width: 100%;
+    margin-top: 14px; transition: all .2s;
+  }
+  .btn:hover { background: rgba(0,229,255,.2); box-shadow: 0 0 16px rgba(0,229,255,.4); }
+  .btn.ghost { border-color: rgba(111,138,165,.4); color: var(--text-dim); background: transparent; }
+  .btn.ghost:hover { border-color: var(--text-dim); box-shadow: none; color: var(--text); }
+  .btn.danger { border-color: var(--red); color: var(--red); background: rgba(255,84,112,.06); }
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+  /* charts */
+  .chart-svg { width: 100%; height: auto; display: block; }
+  .axis-text { font-size: 9px; fill: var(--text-dim); font-family: var(--mono); }
+  .empty-note { color: var(--text-dim); font-size: 12px; text-align: center; padding: 30px 10px; letter-spacing: 1px; line-height: 1.8; }
+
+  /* calorie bar */
+  .cal-track { height: 14px; background: rgba(2,8,18,.9); border: 1px solid rgba(0,229,255,.2); border-radius: 7px; overflow: hidden; margin-top: 8px; }
+  .cal-fill { height: 100%; background: linear-gradient(90deg, var(--cyan), var(--green)); border-radius: 7px; transition: width .6s ease; box-shadow: 0 0 10px rgba(43,255,136,.5); }
+  .cal-fill.over { background: linear-gradient(90deg, var(--amber), var(--red)); box-shadow: 0 0 10px rgba(255,84,112,.5); }
+  .cal-nums { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-dim); margin-top: 6px; }
+
+  /* badges */
+  .badges { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
+  .badge {
+    border: 1px solid rgba(111,138,165,.25); border-radius: 8px; padding: 12px 8px;
+    text-align: center; opacity: .32; filter: grayscale(1); transition: all .3s;
+  }
+  .badge.unlocked { opacity: 1; filter: none; border-color: var(--cyan-dim); background: rgba(0,229,255,.05); box-shadow: 0 0 12px rgba(0,229,255,.15); }
+  .badge .icon { font-size: 24px; }
+  .badge .name { font-size: 10px; letter-spacing: 1px; color: #fff; margin-top: 6px; }
+  .badge .desc { font-size: 9px; color: var(--text-dim); margin-top: 3px; line-height: 1.5; }
+
+  /* log table */
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th { font-size: 9px; letter-spacing: 2px; color: var(--text-dim); text-transform: uppercase; text-align: left; padding: 8px 6px; border-bottom: 1px solid rgba(0,229,255,.15); }
+  td { padding: 8px 6px; border-bottom: 1px solid rgba(111,138,165,.1); color: var(--text); }
+  td .del { cursor: pointer; color: var(--red); opacity: .6; background: none; border: none; font-family: var(--mono); font-size: 12px; }
+  td .del:hover { opacity: 1; }
+
+  /* toast + streak flame */
+  #toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(80px);
+    background: rgba(13,22,38,.95); border: 1px solid var(--cyan); color: var(--cyan);
+    padding: 12px 22px; border-radius: 8px; font-size: 12px; letter-spacing: 2px;
+    box-shadow: 0 0 24px rgba(0,229,255,.4); transition: transform .35s ease; z-index: 50;
+  }
+  #toast.show { transform: translateX(-50%) translateY(0); }
+
+  /* modal */
+  .modal-bg { position: fixed; inset: 0; background: rgba(2,6,12,.85); z-index: 40; display: none; align-items: center; justify-content: center; padding: 18px; backdrop-filter: blur(4px); }
+  .modal-bg.open { display: flex; }
+  .modal { width: 100%; max-width: 460px; max-height: 90vh; overflow-y: auto; }
+
+  .tagline { font-size: 11px; color: var(--text-dim); letter-spacing: 1px; line-height: 1.7; margin-bottom: 4px; }
+  .footer-tools { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  .footer-tools .btn { width: auto; flex: 1; margin-top: 0; min-width: 140px; }
+  .blink { animation: blink 1.2s step-end infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* clickable stat cards */
+  .stat.clickable { cursor: pointer; transition: transform .2s, box-shadow .2s, border-color .2s; }
+  .stat.clickable:hover { transform: translateY(-3px); border-color: var(--cyan); box-shadow: 0 6px 22px rgba(0,229,255,.25); }
+  .stat.clickable:active { transform: translateY(-1px) scale(.98); }
+  .stat .expand-hint { font-size: 8px; letter-spacing: 2px; color: var(--cyan-dim); margin-top: 5px; opacity: 0; transition: opacity .2s; }
+  .stat.clickable:hover .expand-hint { opacity: 1; }
+
+  /* detail modal pop animation */
+  @keyframes popIn { 0% { transform: scale(.7) translateY(30px); opacity: 0; } 60% { transform: scale(1.04) translateY(-4px); opacity: 1; } 100% { transform: scale(1) translateY(0); opacity: 1; } }
+  .modal.detail { max-width: 540px; animation: popIn .45s cubic-bezier(.2,.9,.3,1.2); }
+  .detail-close { position: absolute; top: 12px; right: 14px; background: none; border: 1px solid rgba(111,138,165,.3); color: var(--text-dim); border-radius: 6px; width: 30px; height: 30px; cursor: pointer; font-family: var(--mono); font-size: 14px; transition: all .2s; }
+  .detail-close:hover { color: var(--red); border-color: var(--red); }
+  .gauge-wrap { display: flex; flex-direction: column; align-items: center; }
+  .gauge-readout { text-align: center; margin-top: -8px; }
+  .gauge-readout .big { font-size: 38px; color: #fff; text-shadow: 0 0 18px rgba(0,229,255,.55); }
+  .gauge-readout .zone { font-size: 11px; letter-spacing: 3px; margin-top: 2px; }
+  .detail-rows { width: 100%; margin-top: 16px; display: grid; gap: 7px; }
+  .detail-rows .dr { display: flex; justify-content: space-between; font-size: 12px; padding: 9px 12px; background: rgba(0,229,255,.04); border: 1px solid rgba(0,229,255,.1); border-radius: 6px; }
+  .detail-rows .dr .k { color: var(--text-dim); letter-spacing: 1px; }
+  .detail-note { font-size: 10px; color: var(--text-dim); line-height: 1.7; margin-top: 14px; letter-spacing: .5px; }
+
+  /* streak heatmap */
+  .heatmap { display: grid; grid-template-rows: repeat(7, 14px); grid-auto-flow: column; gap: 4px; justify-content: center; margin: 14px 0 6px; }
+  .heatmap .hm { width: 14px; height: 14px; border-radius: 3px; background: rgba(111,138,165,.12); border: 1px solid rgba(111,138,165,.1); }
+  .heatmap .hm.on { background: var(--cyan); box-shadow: 0 0 6px rgba(0,229,255,.6); border-color: var(--cyan); animation: hmIn .4s ease backwards; }
+  .heatmap .hm.today { outline: 1px solid #fff; }
+  @keyframes hmIn { from { transform: scale(0); } to { transform: scale(1); } }
+
+  /* progress bar detail */
+  .pbar { position: relative; height: 18px; background: rgba(2,8,18,.9); border: 1px solid rgba(0,229,255,.2); border-radius: 9px; margin: 26px 0 8px; }
+  .pbar-fill { height: 100%; border-radius: 9px; background: linear-gradient(90deg, var(--cyan), var(--green)); width: 0; transition: width 1.1s cubic-bezier(.3,.8,.3,1); box-shadow: 0 0 12px rgba(43,255,136,.5); }
+  .pbar-labels { display: flex; justify-content: space-between; font-size: 10px; color: var(--text-dim); letter-spacing: 1px; }
+
+  /* mobile */
+  @media (max-width: 640px) {
+    .wrap { padding: 12px 10px 70px; }
+    .grid-stats { grid-template-columns: 1fr 1fr; }
+    .ring-wrap { width: 190px; height: 190px; }
+    .ring-wrap svg { width: 190px; height: 190px; }
+    .ring-center .pct { font-size: 32px; }
+    .logo h1 { font-size: 16px; letter-spacing: 4px; }
+    .stat .value { font-size: 21px; }
+    th, td { padding: 6px 4px; font-size: 11px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="logo">
+      <div class="logo-mark">▲</div>
+      <div>
+        <h1>APEX<span>//</span>TRACKER</h1>
+        <div class="sub">PERSONAL FITNESS COMMAND CENTER</div>
+      </div>
+    </div>
+    <div class="sysclock">
+      <div class="t" id="clock">--:--:--</div>
+      <div id="dateline">SYSTEM ONLINE<span class="blink">_</span></div>
+    </div>
+  </header>
+
+  <!-- top stat strip -->
+  <div class="grid grid-stats" id="statStrip"></div>
+
+  <!-- mission ring + weight chart -->
+  <div class="grid grid-main">
+    <div class="panel ring-box">
+      <h2>Mission Progress</h2>
+      <div class="ring-wrap">
+        <svg width="230" height="230" viewBox="0 0 230 230">
+          <defs>
+            <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#00e5ff"/>
+              <stop offset="100%" stop-color="#2bff88"/>
+            </linearGradient>
+          </defs>
+          <circle cx="115" cy="115" r="98" fill="none" stroke="rgba(0,229,255,.08)" stroke-width="14"/>
+          <circle cx="115" cy="115" r="98" fill="none" stroke="url(#ringGrad)" stroke-width="14"
+                  stroke-linecap="round" id="ringFg"
+                  stroke-dasharray="615.75" stroke-dashoffset="615.75"
+                  style="transition: stroke-dashoffset 1.2s ease; filter: drop-shadow(0 0 8px rgba(0,229,255,.6));"/>
+        </svg>
+        <div class="ring-center">
+          <div class="pct" id="ringPct">--%</div>
+          <div class="lbl">TO TARGET</div>
+        </div>
+      </div>
+      <div class="ring-meta">
+        <div><span class="k">START</span><span id="mStart">--</span></div>
+        <div><span class="k">CURRENT</span><span id="mCurrent">--</span></div>
+        <div><span class="k">TARGET</span><span id="mTarget">--</span></div>
+        <div><span class="k">EST. ARRIVAL</span><span id="mETA">--</span></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Weight Trajectory <span class="dim" style="letter-spacing:1px">// raw + trend + target</span></h2>
+      <div id="weightChart"></div>
+    </div>
+  </div>
+
+  <!-- daily log + calories -->
+  <div class="grid grid-2">
+    <div class="panel">
+      <h2>Daily Log Entry</h2>
+      <p class="tagline">Pull today's numbers from MyFitnessPal &amp; your eufy scale — 10 seconds, done.</p>
+      <label for="logDate">Date</label>
+      <input type="date" id="logDate">
+      <div class="form-row">
+        <div>
+          <label for="logWeight">Weight (kg)</label>
+          <input type="number" step="0.1" min="20" max="400" id="logWeight" placeholder="84.6">
+        </div>
+        <div>
+          <label for="logCals">Calories In (kcal)</label>
+          <input type="number" step="1" min="0" max="20000" id="logCals" placeholder="1900">
+        </div>
+      </div>
+      <div class="form-row">
+        <div>
+          <label for="logSteps">Steps</label>
+          <input type="number" step="1" min="0" max="200000" id="logSteps" placeholder="8500">
+        </div>
+        <div>
+          <label for="logWorkout">Workout</label>
+          <select id="logWorkout">
+            <option value="">— Rest day —</option>
+            <option>Gym / Weights</option>
+            <option>Cardio</option>
+            <option>Run</option>
+            <option>Walk</option>
+            <option>Cycling</option>
+            <option>Swim</option>
+            <option>Sports</option>
+            <option>Other</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-row">
+        <div>
+          <label for="logMins">Workout Minutes</label>
+          <input type="number" step="1" min="0" max="600" id="logMins" placeholder="45">
+        </div>
+        <div>
+          <label for="logNote">Note</label>
+          <input type="text" id="logNote" maxlength="60" placeholder="leg day, felt strong">
+        </div>
+      </div>
+      <button class="btn" id="saveLog">⊕ Transmit Log</button>
+    </div>
+
+    <div class="panel">
+      <h2>Energy Intake <span class="dim" id="calDateLabel"></span></h2>
+      <div id="calToday"></div>
+      <div style="margin-top:22px">
+        <h2>Calorie History // last 14 days</h2>
+        <div id="calChart"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- steps + workouts -->
+  <div class="grid grid-2">
+    <div class="panel">
+      <h2>Step Telemetry // last 14 days</h2>
+      <div id="stepChart"></div>
+    </div>
+    <div class="panel">
+      <h2>Training Sessions // last 4 weeks</h2>
+      <div id="workoutPanel"></div>
+    </div>
+  </div>
+
+  <!-- achievements -->
+  <div class="panel" style="margin-bottom:14px">
+    <h2>Achievement Matrix</h2>
+    <div class="badges" id="badges"></div>
+  </div>
+
+  <!-- log history -->
+  <div class="panel">
+    <h2>Log Archive</h2>
+    <div style="max-height:320px; overflow-y:auto">
+      <table>
+        <thead><tr><th>Date</th><th>Weight</th><th>Kcal</th><th>Steps</th><th>Workout</th><th>Note</th><th></th></tr></thead>
+        <tbody id="logRows"></tbody>
+      </table>
+    </div>
+    <div class="footer-tools">
+      <button class="btn ghost" id="openSettings">⚙ Mission Settings</button>
+      <button class="btn ghost" id="exportBtn">⇩ Export Backup</button>
+      <button class="btn ghost" id="importBtn">⇧ Import Backup</button>
+      <input type="file" id="importFile" accept=".json" style="display:none">
+    </div>
+  </div>
+
+</div>
+
+<!-- settings / onboarding modal -->
+<div class="modal-bg" id="modalBg">
+  <div class="panel modal">
+    <h2 id="modalTitle">Mission Settings</h2>
+    <p class="tagline" id="modalIntro">Configure your mission parameters. You can change these anytime.</p>
+    <label for="setName">Call Sign (name)</label>
+    <input type="text" id="setName" maxlength="30" placeholder="Victor">
+    <div class="form-row">
+      <div>
+        <label for="setHeight">Height (cm)</label>
+        <input type="number" step="1" min="100" max="250" id="setHeight" placeholder="180">
+      </div>
+      <div>
+        <label for="setBudget">Daily Calorie Budget</label>
+        <input type="number" step="50" min="800" max="6000" id="setBudget" placeholder="2000">
+      </div>
+    </div>
+    <div class="form-row">
+      <div>
+        <label for="setStartW">Start Weight (kg)</label>
+        <input type="number" step="0.1" min="20" max="400" id="setStartW" placeholder="90.0">
+      </div>
+      <div>
+        <label for="setTargetW">Target Weight (kg)</label>
+        <input type="number" step="0.1" min="20" max="400" id="setTargetW" placeholder="80.0">
+      </div>
+    </div>
+    <label for="setTargetD">Target Date (optional)</label>
+    <input type="date" id="setTargetD">
+    <button class="btn" id="saveSettings">✓ Lock In Parameters</button>
+    <button class="btn ghost" id="closeSettings">Cancel</button>
+    <button class="btn danger" id="wipeBtn" style="display:none">✕ Wipe All Data</button>
+  </div>
+</div>
+
+<!-- stat detail pop-out modal -->
+<div class="modal-bg" id="detailBg">
+  <div class="panel modal detail">
+    <button class="detail-close" id="detailClose">✕</button>
+    <h2 id="detailTitle">Detail</h2>
+    <div id="detailBody"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+'use strict';
+/* ============ STATE ============ */
+const KEY = 'apexTracker_v1';
+let state = { profile: null, logs: {} };
+try { const raw = localStorage.getItem(KEY); if (raw) state = JSON.parse(raw); } catch (e) {}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { toast('⚠ STORAGE UNAVAILABLE'); } }
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const todayISO = () => { const d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+const fmtD = iso => { const d = new Date(iso+'T12:00'); return d.toLocaleDateString(undefined,{day:'numeric',month:'short'}); };
+const addDays = (iso,n) => { const d = new Date(iso+'T12:00'); d.setDate(d.getDate()+n); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+
+/* ============ CLOCK ============ */
+function tick() {
+  const n = new Date();
+  $('clock').textContent = n.toLocaleTimeString(undefined,{hour12:false});
+  $('dateline').innerHTML = n.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'}).toUpperCase() + '<span class="blink">_</span>';
+}
+setInterval(tick, 1000); tick();
+
+/* ============ DERIVED DATA ============ */
+function sortedLogs() { return Object.entries(state.logs).map(([date,l])=>({date,...l})).sort((a,b)=>a.date<b.date?-1:1); }
+function weightSeries() { return sortedLogs().filter(l=>l.weight>0); }
+function trendSeries() { // exponential moving average, alpha .3
+  const ws = weightSeries(); let t = null;
+  return ws.map(p => { t = (t===null) ? p.weight : t + 0.3*(p.weight-t); return {date:p.date, w:p.weight, t:+t.toFixed(2)}; });
+}
+function regression() { // slope kg/day over last 21 trend points
+  const tr = trendSeries().slice(-21);
+  if (tr.length < 2) return null;
+  const x0 = new Date(tr[0].date+'T12:00').getTime();
+  const pts = tr.map(p=>({x:(new Date(p.date+'T12:00').getTime()-x0)/864e5, y:p.t}));
+  const n = pts.length, sx = pts.reduce((a,p)=>a+p.x,0), sy = pts.reduce((a,p)=>a+p.y,0);
+  const sxx = pts.reduce((a,p)=>a+p.x*p.x,0), sxy = pts.reduce((a,p)=>a+p.x*p.y,0);
+  const den = n*sxx - sx*sx;
+  if (Math.abs(den) < 1e-9) return null;
+  return (n*sxy - sx*sy)/den;
+}
+function streak() {
+  let s = 0, d = todayISO();
+  if (!state.logs[d]) d = addDays(d,-1);
+  while (state.logs[d]) { s++; d = addDays(d,-1); }
+  return s;
+}
+
+/* ============ RENDER: STAT STRIP ============ */
+function renderStats() {
+  const p = state.profile, tr = trendSeries(), last = tr[tr.length-1];
+  const slope = regression();
+  const cur = last ? last.t : null;
+  const lost = (cur!==null && p) ? (p.startWeight - cur) : null;
+  const bmi = (cur!==null && p && p.height) ? cur/((p.height/100)**2) : null;
+  const today = state.logs[todayISO()];
+  const remaining = (p && today && today.calsIn>0) ? p.calorieBudget - today.calsIn : null;
+  const cards = [
+    { k:'trend', l:'Current Trend', v: cur!==null ? cur.toFixed(1) : '--', u:'kg', d: last ? 'scale: '+last.w.toFixed(1)+' kg' : 'no data', cls:'dim' },
+    { k:'change', l:'Total Change', v: lost!==null ? (lost>=0?'−':'+')+Math.abs(lost).toFixed(1) : '--', u:'kg', d: lost!==null ? (lost>=0?'▼ descending':'▲ climbing') : '', cls: lost===null?'dim':(lost>=0?'good':'bad') },
+    { k:'velocity', l:'Velocity', v: slope!==null ? (slope<=0?'−':'+')+Math.abs(slope*7).toFixed(2) : '--', u:'kg/wk', d: slope!==null ? (slope<=0?'on descent vector':'check thrusters') : 'need 2+ weigh-ins', cls: slope===null?'dim':(slope<=0?'good':'warn') },
+    { k:'streak', l:'Log Streak', v: streak(), u:'days', d: streak()>=3 ? '🔥 chain active' : 'build the chain', cls: streak()>=3?'good':'dim' },
+    { k:'bmi', l:'BMI', v: bmi ? bmi.toFixed(1) : '--', u:'', d: bmi ? (bmi<18.5?'underweight':bmi<25?'optimal zone':bmi<30?'above zone':'high zone') : 'set height', cls: bmi ? (bmi>=18.5&&bmi<25?'good':'warn') : 'dim' },
+    { k:'fuel', l:'Fuel Remaining', v: remaining!==null ? remaining : '--', u:'kcal', d: remaining!==null ? (remaining>=0?'within budget':'over budget') : 'log today’s intake', cls: remaining===null?'dim':(remaining>=0?'good':'bad') },
+  ];
+  $('statStrip').innerHTML = cards.map(c=>`
+    <div class="panel stat clickable" data-key="${c.k}">
+      <div class="label">${c.l}</div>
+      <div class="value">${c.v}<small> ${c.u}</small></div>
+      <div class="delta ${c.cls}">${c.d}</div>
+      <div class="expand-hint">◢ TAP TO EXPAND</div>
+    </div>`).join('');
+  document.querySelectorAll('#statStrip .stat').forEach(el=>el.onclick=()=>openDetail(el.dataset.key));
+}
+
+/* ============ RENDER: RING ============ */
+function renderRing() {
+  const p = state.profile, tr = trendSeries(), last = tr[tr.length-1];
+  const C = 615.75;
+  let pct = 0, eta = '--';
+  if (p && last) {
+    const total = p.startWeight - p.targetWeight;
+    if (Math.abs(total) > 0.01) pct = Math.max(0, Math.min(100, (p.startWeight - last.t)/total*100));
+    const slope = regression();
+    if (slope!==null && last.t > p.targetWeight && slope < -0.001) {
+      const days = (last.t - p.targetWeight)/(-slope);
+      if (days < 1825) eta = fmtD(addDays(last.date, Math.round(days)));
+      else eta = '>5 yr';
+    } else if (last.t <= (p.targetWeight + 0.05)) { eta = 'ARRIVED ✓'; }
+  }
+  $('ringFg').style.strokeDashoffset = C - C*pct/100;
+  $('ringPct').textContent = Math.round(pct)+'%';
+  $('mStart').textContent = p ? p.startWeight.toFixed(1)+' kg' : '--';
+  $('mCurrent').textContent = last ? last.t.toFixed(1)+' kg' : '--';
+  $('mTarget').textContent = p ? p.targetWeight.toFixed(1)+' kg' : '--';
+  $('mETA').textContent = eta;
+}
+
+/* ============ SVG CHART HELPERS ============ */
+function svgOpen(w,h){ return `<svg class="chart-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">`; }
+
+function renderWeightChart() {
+  const el = $('weightChart'), tr = trendSeries(), p = state.profile;
+  if (tr.length < 2) { el.innerHTML = '<div class="empty-note">AWAITING TELEMETRY<br>Log at least 2 weigh-ins to plot your trajectory.</div>'; return; }
+  const W=700, H=280, L=46, R=14, T=16, B=30;
+  const xs = tr.map(d=>new Date(d.date+'T12:00').getTime());
+  const x0 = xs[0], x1 = xs[xs.length-1] || x0+1;
+  const vals = tr.flatMap(d=>[d.w,d.t]); if (p) vals.push(p.targetWeight);
+  let yMin = Math.min(...vals), yMax = Math.max(...vals);
+  const pad = Math.max(0.5,(yMax-yMin)*0.12); yMin-=pad; yMax+=pad;
+  const X = t => L + (t-x0)/Math.max(1,(x1-x0))*(W-L-R);
+  const Y = v => T + (yMax-v)/(yMax-yMin)*(H-T-B);
+  let s = svgOpen(W,H);
+  // gridlines + y labels
+  for (let i=0;i<=4;i++){ const v = yMin+(yMax-yMin)*i/4, y = Y(v);
+    s += `<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="rgba(0,229,255,.08)"/>`;
+    s += `<text class="axis-text" x="${L-6}" y="${y+3}" text-anchor="end">${v.toFixed(1)}</text>`; }
+  // x labels (up to 6)
+  const n = tr.length, step = Math.max(1, Math.ceil(n/6));
+  for (let i=0;i<n;i+=step){ s += `<text class="axis-text" x="${X(xs[i])}" y="${H-10}" text-anchor="middle">${fmtD(tr[i].date)}</text>`; }
+  // target line
+  if (p) { const ty = Y(p.targetWeight);
+    s += `<line x1="${L}" y1="${ty}" x2="${W-R}" y2="${ty}" stroke="#2bff88" stroke-dasharray="6 5" stroke-width="1.2" opacity=".7"/>`;
+    s += `<text class="axis-text" x="${W-R}" y="${ty-5}" text-anchor="end" fill="#2bff88">TARGET ${p.targetWeight.toFixed(1)}</text>`; }
+  // raw line (dim) + dots
+  const rawPath = tr.map((d,i)=>(i?'L':'M')+X(xs[i]).toFixed(1)+' '+Y(d.w).toFixed(1)).join(' ');
+  s += `<path d="${rawPath}" fill="none" stroke="rgba(111,138,165,.45)" stroke-width="1.3"/>`;
+  tr.forEach((d,i)=>{ s += `<circle cx="${X(xs[i]).toFixed(1)}" cy="${Y(d.w).toFixed(1)}" r="2.4" fill="rgba(111,138,165,.7)"/>`; });
+  // trend line (glow)
+  const trPath = tr.map((d,i)=>(i?'L':'M')+X(xs[i]).toFixed(1)+' '+Y(d.t).toFixed(1)).join(' ');
+  s += `<path d="${trPath}" fill="none" stroke="#00e5ff" stroke-width="2.6" style="filter:drop-shadow(0 0 5px rgba(0,229,255,.8))"/>`;
+  // projection
+  const slope = regression(), lastP = tr[tr.length-1];
+  if (slope!==null && p) {
+    const px2 = x1 + (x1-x0)*0.18 || x1+86400000*7;
+    const projW = lastP.t + slope*((px2-x1)/864e5);
+    s += `<line x1="${X(x1)}" y1="${Y(lastP.t)}" x2="${X(px2)}" y2="${Y(Math.max(yMin,Math.min(yMax,projW)))}" stroke="#c86bff" stroke-width="1.6" stroke-dasharray="4 4" opacity=".8"/>`;
+  }
+  // last point marker
+  s += `<circle cx="${X(x1)}" cy="${Y(lastP.t)}" r="5" fill="#00e5ff" style="filter:drop-shadow(0 0 6px #00e5ff)"/>`;
+  s += '</svg>';
+  el.innerHTML = s;
+}
+
+function barChart(el, data, opts) { // data: [{date, val}], opts: {goal, goalLabel, color, fmt}
+  if (!data.some(d=>d.val>0)) { el.innerHTML = '<div class="empty-note">NO SIGNAL<br>'+opts.empty+'</div>'; return; }
+  const W=700, H=190, L=44, R=10, T=14, B=28;
+  const max = Math.max(opts.goal||0, ...data.map(d=>d.val))*1.12;
+  const bw = (W-L-R)/data.length;
+  let s = svgOpen(W,H);
+  for (let i=0;i<=3;i++){ const v=max*i/3, y=T+(H-T-B)*(1-i/3);
+    s += `<line x1="${L}" y1="${y}" x2="${W-R}" y2="${y}" stroke="rgba(0,229,255,.07)"/>`;
+    s += `<text class="axis-text" x="${L-5}" y="${y+3}" text-anchor="end">${Math.round(v)}</text>`; }
+  data.forEach((d,i)=>{
+    const h = d.val>0 ? Math.max(2,(d.val/max)*(H-T-B)) : 0;
+    const x = L+i*bw+bw*0.18, y = H-B-h;
+    const over = opts.goal && opts.goalOver===false ? d.val>opts.goal : false;
+    const under = opts.goal && opts.goalOver===true ? d.val<opts.goal : false;
+    const col = (over||false) ? '#ff5470' : opts.color;
+    if (h>0) s += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${(bw*0.64).toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${col}" opacity="${over?'.85':under?'.45':'.85'}" style="filter:drop-shadow(0 0 3px ${col})"/>`;
+    if (i%2===0) s += `<text class="axis-text" x="${(L+i*bw+bw/2).toFixed(1)}" y="${H-9}" text-anchor="middle">${fmtD(d.date)}</text>`;
+  });
+  if (opts.goal) { const gy = H-B-(opts.goal/max)*(H-T-B);
+    s += `<line x1="${L}" y1="${gy.toFixed(1)}" x2="${W-R}" y2="${gy.toFixed(1)}" stroke="#ffc24b" stroke-dasharray="5 4" stroke-width="1.2" opacity=".8"/>`;
+    s += `<text class="axis-text" x="${W-R}" y="${(gy-5).toFixed(1)}" text-anchor="end" fill="#ffc24b">${opts.goalLabel}</text>`; }
+  s += '</svg>';
+  el.innerHTML = s;
+}
+
+function last14() {
+  const out = []; let d = addDays(todayISO(), -13);
+  for (let i=0;i<14;i++){ out.push(d); d = addDays(d,1); }
+  return out;
+}
+
+function renderCalories() {
+  const p = state.profile, t = todayISO(), today = state.logs[t];
+  $('calDateLabel').textContent = '// '+fmtD(t);
+  const box = $('calToday');
+  if (p && today && today.calsIn>0) {
+    const pct = Math.min(100, today.calsIn/p.calorieBudget*100);
+    const over = today.calsIn > p.calorieBudget;
+    box.innerHTML = `
+      <div class="cal-track"><div class="cal-fill ${over?'over':''}" style="width:${pct}%"></div></div>
+      <div class="cal-nums"><span>${today.calsIn} kcal consumed</span><span class="${over?'bad':'good'}">${over? (today.calsIn-p.calorieBudget)+' OVER' : (p.calorieBudget-today.calsIn)+' remaining'}</span></div>`;
+  } else {
+    box.innerHTML = '<div class="empty-note">No intake logged today. Transmit your MyFitnessPal total →</div>';
+  }
+  const data = last14().map(d=>({date:d, val: state.logs[d]?.calsIn||0 }));
+  barChart($('calChart'), data, { goal: p?p.calorieBudget:0, goalLabel:'BUDGET '+(p?p.calorieBudget:''), color:'#00e5ff', goalOver:false, empty:'Log calorie intake to populate this chart.' });
+}
+
+function renderSteps() {
+  const data = last14().map(d=>({date:d, val: state.logs[d]?.steps||0 }));
+  barChart($('stepChart'), data, { goal: 10000, goalLabel:'10K', color:'#c86bff', goalOver:true, empty:'Log steps (your Fitbit total) to populate this chart.' });
+}
+
+function renderWorkouts() {
+  const el = $('workoutPanel');
+  const cut = addDays(todayISO(), -27);
+  const sessions = sortedLogs().filter(l=>l.workout && l.date>=cut).reverse();
+  const totalMin = sessions.reduce((a,l)=>a+(l.workoutMin||0),0);
+  if (!sessions.length) { el.innerHTML = '<div class="empty-note">NO SESSIONS LOGGED<br>Hit the gym, then transmit it here.</div>'; return; }
+  el.innerHTML = `
+    <div style="display:flex;gap:10px;margin-bottom:12px">
+      <div style="flex:1;text-align:center;background:rgba(0,229,255,.05);border:1px solid rgba(0,229,255,.12);border-radius:6px;padding:10px">
+        <div style="font-size:22px;color:#fff;text-shadow:0 0 12px rgba(0,229,255,.4)">${sessions.length}</div>
+        <div style="font-size:9px;letter-spacing:2px;color:var(--text-dim)">SESSIONS</div></div>
+      <div style="flex:1;text-align:center;background:rgba(0,229,255,.05);border:1px solid rgba(0,229,255,.12);border-radius:6px;padding:10px">
+        <div style="font-size:22px;color:#fff;text-shadow:0 0 12px rgba(0,229,255,.4)">${totalMin}</div>
+        <div style="font-size:9px;letter-spacing:2px;color:var(--text-dim)">MINUTES</div></div>
+      <div style="flex:1;text-align:center;background:rgba(0,229,255,.05);border:1px solid rgba(0,229,255,.12);border-radius:6px;padding:10px">
+        <div style="font-size:22px;color:#fff;text-shadow:0 0 12px rgba(0,229,255,.4)">${(sessions.length/4).toFixed(1)}</div>
+        <div style="font-size:9px;letter-spacing:2px;color:var(--text-dim)">PER WEEK</div></div>
+    </div>
+    <div style="max-height:150px;overflow-y:auto">${sessions.map(sn=>`
+      <div style="display:flex;justify-content:space-between;font-size:11px;padding:6px 4px;border-bottom:1px solid rgba(111,138,165,.1)">
+        <span class="dim">${fmtD(sn.date)}</span><span>${esc(sn.workout)}</span><span class="good">${sn.workoutMin||0} min</span>
+      </div>`).join('')}</div>`;
+}
+
+/* ============ BADGES ============ */
+const BADGES = [
+  { id:'first',   icon:'🚀', name:'IGNITION',        desc:'Transmit your first log',        test:()=>sortedLogs().length>=1 },
+  { id:'streak3', icon:'⚡', name:'SYSTEMS WARM',    desc:'3-day logging streak',           test:()=>streak()>=3 },
+  { id:'streak7', icon:'🛰️', name:'ORBITAL WEEK',    desc:'7-day logging streak',           test:()=>streak()>=7 },
+  { id:'streak30',icon:'🌕', name:'FULL CYCLE',      desc:'30-day logging streak',          test:()=>streak()>=30 },
+  { id:'lost1',   icon:'📉', name:'FIRST KILO',      desc:'Trend 1 kg below start',         test:()=>{const t=trendSeries().pop(); return t&&state.profile&&(state.profile.startWeight-t.t)>=1;} },
+  { id:'lost5',   icon:'☄️', name:'GRAVITY ASSIST',  desc:'Trend 5 kg below start',         test:()=>{const t=trendSeries().pop(); return t&&state.profile&&(state.profile.startWeight-t.t)>=5;} },
+  { id:'half',    icon:'🌗', name:'MIDPOINT',        desc:'Halfway to target weight',       test:()=>{const t=trendSeries().pop(); if(!t||!state.profile)return false; const tot=state.profile.startWeight-state.profile.targetWeight; return tot>0&&(state.profile.startWeight-t.t)/tot>=0.5;} },
+  { id:'goal',    icon:'🏆', name:'MISSION COMPLETE',desc:'Reach your target weight',       test:()=>{const t=trendSeries().pop(); return t&&state.profile&&t.t<=state.profile.targetWeight+0.05;} },
+  { id:'steps10k',icon:'👣', name:'PATHFINDER',      desc:'10,000+ steps in one day',       test:()=>sortedLogs().some(l=>l.steps>=10000) },
+  { id:'wk10',    icon:'🏋️', name:'IRON PROTOCOL',   desc:'Log 10 training sessions',       test:()=>sortedLogs().filter(l=>l.workout).length>=10 },
+  { id:'fuel7',   icon:'🎯', name:'FUEL DISCIPLINE', desc:'7 days at/under calorie budget', test:()=>state.profile&&sortedLogs().filter(l=>l.calsIn>0&&l.calsIn<=state.profile.calorieBudget).length>=7 },
+];
+function renderBadges() {
+  $('badges').innerHTML = BADGES.map(b=>{
+    const ok = (()=>{ try { return b.test(); } catch(e){ return false; } })();
+    return `<div class="badge ${ok?'unlocked':''}"><div class="icon">${b.icon}</div><div class="name">${b.name}</div><div class="desc">${b.desc}</div></div>`;
+  }).join('');
+}
+
+/* ============ LOG TABLE ============ */
+function renderTable() {
+  const rows = sortedLogs().reverse();
+  $('logRows').innerHTML = rows.length ? rows.map(l=>`
+    <tr>
+      <td>${fmtD(l.date)}</td>
+      <td>${l.weight?l.weight.toFixed(1)+' kg':'—'}</td>
+      <td>${l.calsIn||'—'}</td>
+      <td>${l.steps?l.steps.toLocaleString():'—'}</td>
+      <td>${l.workout?esc(l.workout)+' ('+(l.workoutMin||0)+'m)':'—'}</td>
+      <td class="dim">${esc(l.note||'')}</td>
+      <td><button class="del" data-date="${l.date}" title="Delete entry">✕</button></td>
+    </tr>`).join('') : '<tr><td colspan="7" class="empty-note">ARCHIVE EMPTY</td></tr>';
+  document.querySelectorAll('.del').forEach(b=>b.onclick=()=>{
+    if (confirm('Delete entry for '+b.dataset.date+'?')) { delete state.logs[b.dataset.date]; save(); renderAll(); toast('ENTRY DELETED'); }
+  });
+}
+
+/* ============ RENDER ALL ============ */
+function renderAll(){ renderStats(); renderRing(); renderWeightChart(); renderCalories(); renderSteps(); renderWorkouts(); renderBadges(); renderTable(); }
+
+/* ============ STAT DETAIL POP-OUTS ============ */
+function bestStreak() {
+  const ds = Object.keys(state.logs).sort(); let best=0, cur=0, prev=null;
+  ds.forEach(d=>{ cur = (prev && addDays(prev,1)===d) ? cur+1 : 1; best=Math.max(best,cur); prev=d; });
+  return best;
+}
+function trendChange(days) {
+  const tr = trendSeries(); if (tr.length<2) return null;
+  const last = tr[tr.length-1], cutoff = addDays(last.date,-days);
+  let base = null; for (const p of tr) { if (p.date<=cutoff) base = p; }
+  if (!base) base = tr[0];
+  return last.t - base.t;
+}
+function gaugeSVG(min, max, zones, value) {
+  const cx=150, cy=150, r=110;
+  const P = a => { const rad=a*Math.PI/180; return [cx+r*Math.cos(rad), cy-r*Math.sin(rad)]; };
+  let s = `<svg viewBox="0 0 300 170" style="width:100%;max-width:340px;overflow:visible">`;
+  zones.forEach(z=>{
+    const f1=Math.max(0,(z.from-min)/(max-min)), f2=Math.min(1,(z.to-min)/(max-min));
+    if (f2<=f1) return;
+    const [x1,y1]=P(180-180*f1), [x2,y2]=P(180-180*f2);
+    s += `<path d="M ${x1.toFixed(1)} ${y1.toFixed(1)} A ${r} ${r} 0 0 1 ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="${z.color}" stroke-width="17" opacity=".8" style="filter:drop-shadow(0 0 4px ${z.color})"/>`;
+  });
+  [...new Set(zones.flatMap(z=>[z.from,z.to]))].forEach(b=>{
+    if (b<=min || b>=max) return;
+    const a=180-180*((b-min)/(max-min)), rad=a*Math.PI/180;
+    s += `<text class="axis-text" x="${(cx+(r+18)*Math.cos(rad)).toFixed(1)}" y="${(cy-(r+18)*Math.sin(rad)).toFixed(1)}" text-anchor="middle">${b}</text>`;
+  });
+  const f = Math.max(0, Math.min(1, (value-min)/(max-min)));
+  s += `<g id="gNeedle" style="transform-origin:${cx}px ${cy}px; transform:rotate(-90deg); transition:transform 1.3s cubic-bezier(.3,.8,.35,1.18)">
+          <line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy-r+26}" stroke="#fff" stroke-width="3" style="filter:drop-shadow(0 0 6px #00e5ff)"/>
+          <circle cx="${cx}" cy="${cy}" r="7" fill="#00e5ff" style="filter:drop-shadow(0 0 8px #00e5ff)"/>
+        </g>`;
+  s += '</svg>';
+  return { svg: s, deg: -90+180*f };
+}
+const dr = (k,v,cls='') => `<div class="dr"><span class="k">${k}</span><span class="${cls}">${v}</span></div>`;
+
+function openDetail(kind) {
+  const p = state.profile, tr = trendSeries(), last = tr[tr.length-1] || null;
+  const slope = regression();
+  let title = '', body = '', after = null;
+  const needGauge = (g, readout) => { body = `<div class="gauge-wrap">${g.svg}<div class="gauge-readout">${readout}</div></div>`; after = () => requestAnimationFrame(()=>requestAnimationFrame(()=>{ const n=document.getElementById('gNeedle'); if(n) n.style.transform=`rotate(${g.deg}deg)`; })); };
+
+  if (kind==='bmi') {
+    title = 'Body Mass Index';
+    if (!p || !p.height || !last) { body = '<div class="empty-note">Set your height in Mission Settings and log a weigh-in to unlock the BMI gauge.</div>'; }
+    else {
+      const h = p.height/100, bmi = last.t/(h*h);
+      const zone = bmi<18.5?['UNDERWEIGHT','warn']:bmi<25?['OPTIMAL ZONE','good']:bmi<30?['ABOVE ZONE','warn']:['HIGH ZONE','bad'];
+      const g = gaugeSVG(14, 40, [
+        {from:14,to:18.5,color:'#ffc24b'},{from:18.5,to:25,color:'#2bff88'},
+        {from:25,to:30,color:'#ffc24b'},{from:30,to:40,color:'#ff5470'}], bmi);
+      needGauge(g, `<div class="big">${bmi.toFixed(1)}</div><div class="zone ${zone[1]}">${zone[0]}</div>`);
+      const optLo = 18.5*h*h, optHi = 24.9*h*h;
+      body += `<div class="detail-rows">
+        ${dr('TREND WEIGHT USED', last.t.toFixed(1)+' kg')}
+        ${dr('HEIGHT', p.height+' cm')}
+        ${dr('OPTIMAL WEIGHT RANGE', optLo.toFixed(1)+' – '+optHi.toFixed(1)+' kg')}
+        ${bmi>=25 ? dr('TO OPTIMAL ZONE', '−'+(last.t-optHi).toFixed(1)+' kg','warn') : ''}
+      </div>
+      <div class="detail-note">BMI is a blunt population-level metric — it can't tell muscle from fat. If you're lifting at the gym, expect it to overshoot. Use the trend line as your real compass.</div>`;
+    }
+  }
+  else if (kind==='velocity') {
+    title = 'Descent Velocity';
+    if (slope===null) { body = '<div class="empty-note">Need at least 2 weigh-ins to compute velocity.</div>'; }
+    else {
+      const wk = slope*7;
+      const zone = wk<=-1.0?['VERY AGGRESSIVE','warn']:wk<=-0.25?['SUSTAINABLE BURN','good']:wk<=0?['SLOW DESCENT','warn']:['CLIMBING','bad'];
+      const g = gaugeSVG(-1.5, 0.5, [
+        {from:-1.5,to:-1.0,color:'#ffc24b'},{from:-1.0,to:-0.25,color:'#2bff88'},
+        {from:-0.25,to:0,color:'#ffc24b'},{from:0,to:0.5,color:'#ff5470'}], wk);
+      needGauge(g, `<div class="big">${wk<=0?'−':'+'}${Math.abs(wk).toFixed(2)}</div><div class="zone ${zone[1]}">${zone[0]} · kg/week</div>`);
+      const dailyDef = -wk*7700/7;
+      body += `<div class="detail-rows">
+        ${dr('IMPLIED ENERGY BALANCE', (dailyDef>0?'−':'+')+Math.abs(dailyDef).toFixed(0)+' kcal/day', dailyDef>0?'good':'bad')}
+        ${dr('PROJECTED ARRIVAL', $('mETA').textContent)}
+        ${dr('BASED ON', 'last '+Math.min(21,tr.length)+' trend points')}
+      </div>
+      <div class="detail-note">0.25–1.0 kg/week is the generally sustainable fat-loss band — fast enough to see progress, slow enough to keep muscle and sanity.</div>`;
+    }
+  }
+  else if (kind==='streak') {
+    title = 'Log Streak // last 12 weeks';
+    const days = []; for (let i=83;i>=0;i--) days.push(addDays(todayISO(),-i));
+    const offset = (new Date(days[0]+'T12:00').getDay()+6)%7;
+    let cells = '';
+    for (let i=0;i<offset;i++) cells += '<span class="hm" style="visibility:hidden"></span>';
+    days.forEach((d,i)=>{ cells += `<span class="hm ${state.logs[d]?'on':''} ${d===todayISO()?'today':''}" style="animation-delay:${i*7}ms" title="${d}"></span>`; });
+    body = `<div class="heatmap">${cells}</div>
+      <div class="detail-rows">
+        ${dr('CURRENT STREAK', streak()+' days', streak()>=3?'good':'')}
+        ${dr('BEST STREAK', bestStreak()+' days','good')}
+        ${dr('TOTAL LOGS', sortedLogs().length)}
+        ${dr('CONSISTENCY (12 WK)', Math.round(days.filter(d=>state.logs[d]).length/84*100)+'%')}
+      </div>
+      <div class="detail-note">Consistency beats intensity. The chain itself is the achievement — the weight follows.</div>`;
+  }
+  else if (kind==='fuel') {
+    title = 'Energy Budget';
+    if (!p) { body = '<div class="empty-note">Set a calorie budget in Mission Settings.</div>'; }
+    else {
+      const today = state.logs[todayISO()], cals = today?.calsIn||0;
+      const frac = Math.min(1, cals/p.calorieBudget), over = cals>p.calorieBudget;
+      const C = (2*Math.PI*70).toFixed(2);
+      body = `<div class="gauge-wrap">
+        <svg viewBox="0 0 180 180" style="width:200px">
+          <circle cx="90" cy="90" r="70" fill="none" stroke="rgba(0,229,255,.08)" stroke-width="15"/>
+          <circle id="dArc" cx="90" cy="90" r="70" fill="none" stroke="${over?'#ff5470':'#00e5ff'}" stroke-width="15" stroke-linecap="round"
+            transform="rotate(-90 90 90)" stroke-dasharray="${C}" stroke-dashoffset="${C}"
+            style="transition:stroke-dashoffset 1.1s cubic-bezier(.3,.8,.3,1); filter:drop-shadow(0 0 6px ${over?'#ff5470':'#00e5ff'})"/>
+          <text x="90" y="86" text-anchor="middle" fill="#fff" font-size="26" font-family="Consolas,monospace">${cals}</text>
+          <text x="90" y="106" text-anchor="middle" fill="#6f8aa5" font-size="10" font-family="Consolas,monospace">/ ${p.calorieBudget} kcal</text>
+        </svg></div>`;
+      after = () => requestAnimationFrame(()=>requestAnimationFrame(()=>{ const a=document.getElementById('dArc'); if(a) a.style.strokeDashoffset = (C*(1-frac)).toFixed(2); }));
+      const week = []; for (let i=6;i>=0;i--){ const l=state.logs[addDays(todayISO(),-i)]; if (l?.calsIn>0) week.push(l.calsIn); }
+      const avg = week.length ? Math.round(week.reduce((a,b)=>a+b,0)/week.length) : null;
+      body += `<div class="detail-rows">
+        ${dr('TODAY', cals ? cals+' kcal' : 'not logged yet')}
+        ${dr(over?'OVER BUDGET':'REMAINING', Math.abs(p.calorieBudget-cals)+' kcal', over?'bad':'good')}
+        ${avg!==null ? dr('7-DAY AVERAGE', avg+' kcal/day', avg<=p.calorieBudget?'good':'warn') : ''}
+        ${avg!==null ? dr('AVG VS BUDGET', (avg<=p.calorieBudget?'−':'+')+Math.abs(p.calorieBudget-avg)+' kcal/day') : ''}
+      </div>
+      <div class="detail-note">The weekly average matters more than any single day. One blowout dinner won't sink the mission — the trend will absorb it.</div>`;
+    }
+  }
+  else if (kind==='trend') {
+    title = 'Weight Trend Analysis';
+    if (!last) { body = '<div class="empty-note">Log a weigh-in to begin trend analysis.</div>'; }
+    else {
+      const c7 = trendChange(7), c30 = trendChange(30);
+      const ws = weightSeries(), hi = Math.max(...ws.map(w=>w.weight)), lo = Math.min(...ws.map(w=>w.weight));
+      body = `<div class="gauge-wrap"><div class="gauge-readout" style="margin-top:6px">
+          <div class="big">${last.t.toFixed(1)} <small style="font-size:14px;color:#6f8aa5">kg</small></div>
+          <div class="zone dim">SMOOTHED TREND WEIGHT</div></div></div>
+        <div class="detail-rows">
+        ${dr('LATEST SCALE READING', last.w.toFixed(1)+' kg ('+fmtD(last.date)+')')}
+        ${dr('SCALE VS TREND', (last.w-last.t>=0?'+':'−')+Math.abs(last.w-last.t).toFixed(1)+' kg water-weight noise')}
+        ${c7!==null ? dr('7-DAY CHANGE', (c7<=0?'−':'+')+Math.abs(c7).toFixed(2)+' kg', c7<=0?'good':'bad') : ''}
+        ${c30!==null ? dr('30-DAY CHANGE', (c30<=0?'−':'+')+Math.abs(c30).toFixed(2)+' kg', c30<=0?'good':'bad') : ''}
+        ${dr('HIGHEST / LOWEST LOGGED', hi.toFixed(1)+' / '+lo.toFixed(1)+' kg')}
+      </div>
+      <div class="detail-note">The trend is an exponential moving average of your weigh-ins. Daily scale jumps of ±1 kg are mostly water, glycogen and gut content — the trend filters that out.</div>`;
+    }
+  }
+  else if (kind==='change') {
+    title = 'Mission Progress';
+    if (!p || !last) { body = '<div class="empty-note">Set up your mission and log a weigh-in first.</div>'; }
+    else {
+      const total = p.startWeight-p.targetWeight, done = p.startWeight-last.t;
+      const pct = total>0 ? Math.max(0,Math.min(100,done/total*100)) : 0;
+      body = `<div class="pbar"><div class="pbar-fill" id="pbFill"></div></div>
+        <div class="pbar-labels"><span>START ${p.startWeight.toFixed(1)}</span><span class="good">${pct.toFixed(0)}% COMPLETE</span><span>TARGET ${p.targetWeight.toFixed(1)}</span></div>
+        <div class="detail-rows" style="margin-top:18px">
+        ${dr('DESCENT SO FAR', (done>=0?'−':'+')+Math.abs(done).toFixed(1)+' kg', done>=0?'good':'bad')}
+        ${dr('REMAINING', Math.max(0,last.t-p.targetWeight).toFixed(1)+' kg')}
+        ${dr('PROJECTED ARRIVAL', $('mETA').textContent)}
+        ${p.targetDate ? dr('YOUR TARGET DATE', fmtD(p.targetDate)) : ''}
+      </div>`;
+      after = () => requestAnimationFrame(()=>requestAnimationFrame(()=>{ const f=document.getElementById('pbFill'); if(f) f.style.width = pct+'%'; }));
+    }
+  }
+  $('detailTitle').textContent = title;
+  $('detailBody').innerHTML = body;
+  $('detailBg').classList.add('open');
+  if (after) after();
+}
+$('detailClose').onclick = () => $('detailBg').classList.remove('open');
+$('detailBg').onclick = e => { if (e.target === $('detailBg')) $('detailBg').classList.remove('open'); };
+document.addEventListener('keydown', e => { if (e.key==='Escape') { $('detailBg').classList.remove('open'); } });
+
+/* ============ LOG ENTRY ============ */
+$('logDate').value = todayISO();
+$('saveLog').onclick = () => {
+  const date = $('logDate').value;
+  if (!date) return toast('⚠ DATE REQUIRED');
+  const w = parseFloat($('logWeight').value), c = parseInt($('logCals').value), st = parseInt($('logSteps').value);
+  const wo = $('logWorkout').value, mins = parseInt($('logMins').value), note = $('logNote').value.trim();
+  if (!w && !c && !st && !wo && !note) return toast('⚠ NOTHING TO TRANSMIT');
+  const prev = state.logs[date] || {};
+  state.logs[date] = {
+    weight: w>0 ? w : (prev.weight||0),
+    calsIn: c>=0 && $('logCals').value!=='' ? c : (prev.calsIn||0),
+    steps: st>=0 && $('logSteps').value!=='' ? st : (prev.steps||0),
+    workout: wo || prev.workout || '',
+    workoutMin: mins>0 ? mins : (wo ? (prev.workoutMin||0) : prev.workoutMin||0),
+    note: note || prev.note || ''
+  };
+  save();
+  ['logWeight','logCals','logSteps','logMins','logNote'].forEach(id=>$(id).value='');
+  $('logWorkout').value='';
+  const before = $('badges') ? document.querySelectorAll('.badge.unlocked').length : 0;
+  renderAll();
+  const after = document.querySelectorAll('.badge.unlocked').length;
+  toast(after>before ? '🏅 ACHIEVEMENT UNLOCKED' : '✓ LOG TRANSMITTED');
+};
+
+/* ============ SETTINGS / ONBOARDING ============ */
+function openModal(onboard) {
+  const p = state.profile;
+  $('modalTitle').textContent = onboard ? 'Initialize Mission' : 'Mission Settings';
+  $('modalIntro').textContent = onboard ? 'Welcome, operator. Set your mission parameters to bring the command center online.' : 'Adjust your mission parameters. Changes apply immediately.';
+  $('closeSettings').style.display = onboard ? 'none' : 'block';
+  $('wipeBtn').style.display = onboard ? 'none' : 'block';
+  if (p) { $('setName').value=p.name||''; $('setHeight').value=p.height||''; $('setBudget').value=p.calorieBudget||'';
+           $('setStartW').value=p.startWeight||''; $('setTargetW').value=p.targetWeight||''; $('setTargetD').value=p.targetDate||''; }
+  $('modalBg').classList.add('open');
+}
+$('openSettings').onclick = () => openModal(false);
+$('closeSettings').onclick = () => $('modalBg').classList.remove('open');
+$('saveSettings').onclick = () => {
+  const sw = parseFloat($('setStartW').value), tw = parseFloat($('setTargetW').value);
+  const h = parseInt($('setHeight').value), b = parseInt($('setBudget').value);
+  if (!(sw>0) || !(tw>0)) return toast('⚠ START + TARGET WEIGHT REQUIRED');
+  if (!(b>0)) return toast('⚠ CALORIE BUDGET REQUIRED');
+  state.profile = { name: $('setName').value.trim()||'Operator', height: h>0?h:0, calorieBudget: b,
+                    startWeight: sw, targetWeight: tw, targetDate: $('setTargetD').value||'' };
+  save(); $('modalBg').classList.remove('open'); renderAll(); toast('✓ PARAMETERS LOCKED');
+};
+$('wipeBtn').onclick = () => {
+  if (confirm('Wipe ALL data? This cannot be undone. Export a backup first!')) {
+    state = { profile:null, logs:{} }; localStorage.removeItem(KEY);
+    $('modalBg').classList.remove('open'); renderAll(); openModal(true);
+  }
+};
+
+/* ============ BACKUP ============ */
+$('exportBtn').onclick = () => {
+  const blob = new Blob([JSON.stringify(state,null,2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'apex-tracker-backup-'+todayISO()+'.json';
+  a.click(); URL.revokeObjectURL(a.href);
+  toast('⇩ BACKUP EXPORTED');
+};
+$('importBtn').onclick = () => $('importFile').click();
+$('importFile').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const d = JSON.parse(r.result);
+      if (!d.logs) throw 0;
+      state = { profile: d.profile||state.profile, logs: {...state.logs, ...d.logs} };
+      save(); renderAll(); toast('⇧ BACKUP MERGED');
+    } catch (err) { toast('⚠ INVALID BACKUP FILE'); }
+  };
+  r.readAsText(f); e.target.value='';
+};
+
+/* ============ TOAST ============ */
+let toastTimer;
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(()=>t.classList.remove('show'), 2600);
+}
+
+/* ============ BOOT ============ */
+renderAll();
+if (!state.profile) openModal(true);
+if ('serviceWorker' in navigator && location.protocol.indexOf('http')===0) {
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
